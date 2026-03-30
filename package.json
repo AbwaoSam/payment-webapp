@@ -1,0 +1,14 @@
+{
+  "name": "payment-webapp",
+  "version": "1.0.0",
+  "description": "Group Contribution System with M-Pesa",
+  "main": "index.html",
+  "scripts": {
+    "start": "netlify dev",
+    "build": "echo 'No build step required'"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0",
+    "axios": "^1.6.0"
+  }
+}

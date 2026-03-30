@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Group Contribution System</title>
+    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container { max-width: 800px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1 { color: white; text-align: center; margin-bottom: 30px; font-size: 2em; }
+        h2 { color: #333; margin-bottom: 16px; font-size: 1.3em; }
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 8px 0;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover { opacity: 0.9; }
+        button.secondary { background: #2196F3; }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tab {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            background: #f0f0f0;
+            cursor: pointer;
+            border-radius: 8px;
+        }
+        .tab.active { background: #4CAF50; color: white; }
+        .error { color: #f44336; margin-top: 8px; font-size: 0.9em; }
+        .success { color: #4CAF50; margin-top: 8px; }
+        .stat {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #eee;
+        }
+        .stat-label { font-weight: bold; color: #666; }
+        .stat-value { font-size: 1.2em; font-weight: bold; color: #4CAF50; }
+        .leaderboard-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+        }
+        .rank { font-weight: bold; color: #ff9800; }
+        .history-item { padding: 10px; border-bottom: 1px solid #eee; }
+        .success-text { color: #4CAF50; }
+        .pending-text { color: #ff9800; }
+        .failed-text { color: #f44336; }
+        .logout-btn {
+            background: #f44336;
+            padding: 8px 16px;
+            width: auto;
+            float: right;
+        }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+        .clearfix::after { content: ""; clear: both; display: table; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>💰 Group Contribution System</h1>
+        
+        <!-- Auth Card -->
+        <div id="authCard" class="card">
+            <div class="tabs">
+                <div class="tab active" onclick="window.switchTab('login')">Login</div>
+                <div class="tab" onclick="window.switchTab('register')">Register</div>
+            </div>
+            
+            <!-- Login Form -->
+            <div id="loginForm">
+                <input type="text" id="loginUsername" placeholder="Username">
+                <input type="password" id="loginPassword" placeholder="Password">
+                <button onclick="window.login()">Login</button>
+                <div id="loginError" class="error"></div>
+            </div>
+            
+            <!-- Register Form -->
+            <div id="registerForm" style="display: none;">
+                <input type="text" id="regUsername" placeholder="Username">
+                <input type="text" id="regPhone" placeholder="Phone number (e.g., 254712345678)">
+                <input type="password" id="regPassword" placeholder="Password">
+                <input type="text" id="regFullName" placeholder="Full name">
+                <button onclick="window.register()">Register</button>
+                <div id="registerError" class="error"></div>
+            </div>
+        </div>
+        
+        <!-- Dashboard -->
+        <div id="dashboard" style="display: none;">
+            <div class="card">
+                <div class="header">
+                    <h2>Welcome, <span id="userName"></span>!</h2>
+                    <button class="logout-btn" onclick="window.logout()">Logout</button>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Your Total Contributions</span>
+                    <span class="stat-value">KES <span id="userTotal">0</span></span>
+                </div>
+                <div class="stat">
+                    <span class="stat-label">Group Total</span>
+                    <span class="stat-value">KES <span id="groupTotal">0</span></span>
+                </div>
+            </div>
+            
+            <div class="card">
+                <h2>Make a Payment</h2>
+                <input type="number" id="paymentAmount" placeholder="Enter amount (KES)" value="10">
+                <button onclick="window.makePayment()">Pay Now</button>
+                <div id="paymentMessage" class="error"></div>
+            </div>
+            
+            <div class="card">
+                <h2>🏆 Leaderboard</h2>
+                <div id="leaderboard"></div>
+            </div>
+            
+            <div class="card">
+                <h2>📜 My Payment History</h2>
+                <div id="history"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Supabase
+        const supabaseClient = window.supabase.createClient(
+            'https://nsjuegtscsopjpegygir.supabase.co',
+            'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5zanVlZ3RzY3NvcGpwZWd5Z2lyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ4ODk2NjUsImV4cCI6MjA5MDQ2NTY2NX0.Ianli9oNGJowrbSDJZmGYT_f5qxKuJ9cSLrXsSATaqc'
+        );
+        
+        let currentUser = null;
+        
+        // Tab switching
+        window.switchTab = function(tab) {
+            const loginForm = document.getElementById('loginForm');
+            const registerForm = document.getElementById('registerForm');
+            const tabs = document.querySelectorAll('.tab');
+            
+            if (tab === 'login') {
+                loginForm.style.display = 'block';
+                registerForm.style.display = 'none';
+                tabs[0].classList.add('active');
+                tabs[1].classList.remove('active');
+            } else {
+                loginForm.style.display = 'none';
+                registerForm.style.display = 'block';
+                tabs[0].classList.remove('active');
+                tabs[1].classList.add('active');
+            }
+        };
+        
+        // Register
+        window.register = async function() {
+            const username = document.getElementById('regUsername').value;
+            const phone = document.getElementById('regPhone').value;
+            const password = document.getElementById('regPassword').value;
+            const fullName = document.getElementById('regFullName').value;
+            
+            if (!username || !phone || !password) {
+                document.getElementById('registerError').innerText = 'All fields required';
+                return;
+            }
+            
+            document.getElementById('registerError').innerText = 'Registering...';
+            
+            try {
+                // Check if user exists
+                const { data: existing, error: checkError } = await supabaseClient
+                    .from('users')
+                    .select('username')
+                    .or(`username.eq.${username},phone_number.eq.${phone}`);
+                
+                if (existing && existing.length > 0) {
+                    document.getElementById('registerError').innerText = 'Username or phone already exists';
+                    return;
+                }
+                
+                // Create user
+                const { data, error } = await supabaseClient
+                    .from('users')
+                    .insert({
+                        username: username,
+                        phone_number: phone,
+                        password: password,
+                        full_name: fullName,
+                        total_paid: 0
+                    })
+                    .select();
+                
+                if (error) {
+                    document.getElementById('registerError').innerText = error.message;
+                    return;
+                }
+                
+                document.getElementById('registerError').innerHTML = '✅ Registration successful! Please login.';
+                document.getElementById('registerError').style.color = '#4CAF50';
+                setTimeout(() => window.switchTab('login'), 2000);
+                
+            } catch (err) {
+                document.getElementById('registerError').innerText = err.message;
+            }
+        };
+        
+        // Login
+        window.login = async function() {
+            const username = document.getElementById('loginUsername').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            if (!username || !password) {
+                document.getElementById('loginError').innerText = 'Username and password required';
+                return;
+            }
+            
+            document.getElementById('loginError').innerText = 'Logging in...';
+            
+            try {
+                const { data, error } = await supabaseClient
+                    .from('users')
+                    .select('*')
+                    .eq('username', username)
+                    .eq('password', password)
+                    .single();
+                
+                if (error || !data) {
+                    document.getElementById('loginError').innerText = 'Invalid username or password';
+                    return;
+                }
+                
+                currentUser = data;
+                
+                // Show dashboard
+                document.getElementById('authCard').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                
+                // Update user info
+                document.getElementById('userName').innerText = data.full_name || data.username;
+                document.getElementById('userTotal').innerText = data.total_paid || 0;
+                
+                // Load data
+                loadLeaderboard();
+                loadHistory();
+                loadGroupTotal();
+                
+            } catch (err) {
+                document.getElementById('loginError').innerText = err.message;
+            }
+        };
+        
+        // Logout
+        window.logout = function() {
+            currentUser = null;
+            document.getElementById('authCard').style.display = 'block';
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('loginUsername').value = '';
+            document.getElementById('loginPassword').value = '';
+        };
+        
+        // Make Payment
+        window.makePayment = async function() {
+            const amount = parseInt(document.getElementById('paymentAmount').value);
+            
+            if (!amount || amount <= 0) {
+                document.getElementById('paymentMessage').innerText = 'Please enter a valid amount';
+                return;
+            }
+            
+            document.getElementById('paymentMessage').innerText = 'Sending payment request...';
+            document.getElementById('paymentMessage').style.color = '#ff9800';
+            
+            try {
+                const response = await fetch('/.netlify/functions/mpesa', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        phoneNumber: currentUser.phone_number,
+                        amount: amount,
+                        userId: currentUser.id
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('paymentMessage').innerHTML = '✅ STK Push sent! Check your phone.';
+                    document.getElementById('paymentMessage').style.color = '#4CAF50';
+                    
+                    setTimeout(() => {
+                        refreshUserTotal();
+                        loadLeaderboard();
+                        loadHistory();
+                        loadGroupTotal();
+                    }, 5000);
+                } else {
+                    document.getElementById('paymentMessage').innerHTML = '❌ Error: ' + result.error;
+                    document.getElementById('paymentMessage').style.color = '#f44336';
+                }
+            } catch (error) {
+                document.getElementById('paymentMessage').innerHTML = '❌ Error: ' + error.message;
+                document.getElementById('paymentMessage').style.color = '#f44336';
+            }
+        };
+        
+        // Refresh user total
+        async function refreshUserTotal() {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('total_paid')
+                .eq('id', currentUser.id)
+                .single();
+            
+            if (data && !error) {
+                currentUser.total_paid = data.total_paid;
+                document.getElementById('userTotal').innerText = data.total_paid || 0;
+            }
+        }
+        
+        // Load leaderboard
+        async function loadLeaderboard() {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('full_name, username, total_paid')
+                .gt('total_paid', 0)
+                .order('total_paid', { ascending: false })
+                .limit(20);
+            
+            if (error) {
+                document.getElementById('leaderboard').innerHTML = '<div>Error loading leaderboard</div>';
+                return;
+            }
+            
+            if (!data || data.length === 0) {
+                document.getElementById('leaderboard').innerHTML = '<div>No contributions yet. Be the first!</div>';
+                return;
+            }
+            
+            const html = data.map((user, index) => {
+                const medal = index === 0 ? '🥇 ' : index === 1 ? '🥈 ' : index === 2 ? '🥉 ' : '   ';
+                const name = user.full_name || user.username;
+                return `<div class="leaderboard-item">
+                            <span><span class="rank">${medal}${index + 1}.</span> ${name}</span>
+                            <span><strong>KES ${user.total_paid}</strong></span>
+                        </div>`;
+            }).join('');
+            
+            document.getElementById('leaderboard').innerHTML = html;
+        }
+        
+        // Load payment history
+        async function loadHistory() {
+            const { data, error } = await supabaseClient
+                .from('payment_requests')
+                .select('amount, status, mpesa_receipt_number, created_at')
+                .eq('user_id', currentUser.id)
+                .order('created_at', { ascending: false })
+                .limit(10);
+            
+            if (error) {
+                document.getElementById('history').innerHTML = '<div>Error loading history</div>';
+                return;
+            }
+            
+            if (!data || data.length === 0) {
+                document.getElementById('history').innerHTML = '<div>No payment history yet</div>';
+                return;
+            }
+            
+            const html = data.map(payment => {
+                const statusClass = payment.status === 'completed' ? 'success-text' : payment.status === 'pending' ? 'pending-text' : 'failed-text';
+                const statusIcon = payment.status === 'completed' ? '✅' : payment.status === 'pending' ? '⏳' : '❌';
+                const receipt = payment.mpesa_receipt_number ? ` (Receipt: ${payment.mpesa_receipt_number})` : '';
+                const date = new Date(payment.created_at).toLocaleDateString();
+                return `<div class="history-item">
+                            <div><strong>KES ${payment.amount}</strong> - <span class="${statusClass}">${statusIcon} ${payment.status}</span>${receipt}</div>
+                            <div style="font-size: 0.8em; color: #666;">${date}</div>
+                        </div>`;
+            }).join('');
+            
+            document.getElementById('history').innerHTML = html;
+        }
+        
+        // Load group total
+        async function loadGroupTotal() {
+            const { data, error } = await supabaseClient
+                .from('users')
+                .select('total_paid');
+            
+            if (error) return;
+            
+            const total = data.reduce((sum, user) => sum + (user.total_paid || 0), 0);
+            document.getElementById('groupTotal').innerText = total;
+        }
+        
+        console.log('✅ App loaded successfully');
+    </script>
+</body>
+</html>
